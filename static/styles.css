@@ -104,13 +104,21 @@ h2 {
 }
 
 .language-row label {
-  padding: 11px 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 18px;
   border: 1px solid var(--line);
   border-radius: 999px;
   cursor: pointer;
 }
 
+/* The global input rule stretches fields to full width; radios must stay small. */
 .language-row input {
+  width: auto;
+  margin: 0;
+  padding: 0;
   accent-color: var(--accent);
 }
 

@@ -246,8 +246,12 @@ def cleanup_expired_sessions() -> None:
 
 
 def schedule_cleanup() -> None:
-    if mark_cleanup_if_due():
-        threading.Thread(target=cleanup_expired_sessions, daemon=True).start()
+    # Cleanup is housekeeping: a Redis outage must not fail the request that triggered it.
+    try:
+        if mark_cleanup_if_due():
+            threading.Thread(target=cleanup_expired_sessions, daemon=True).start()
+    except Exception as exc:
+        print(f"Cleanup scheduling failed, continuing without it: {exc}")
 
 
 @app.get("/")
@@ -363,9 +367,9 @@ def create_chat(payload: CreateChatRequest):
     transcript = payload.transcript.strip()
     existing["text"] = transcript
     set_json("transcript", payload.session_id, existing)
-    append_log(payload.session_id, "Generating title and summary with Mistral")
+    append_log(payload.session_id, "Generating title and summary with Groq")
     metadata = summarize_transcript(transcript)
-    append_log(payload.session_id, "Creating Mistral embeddings and Pinecone vectors")
+    append_log(payload.session_id, "Creating Pinecone embeddings and vectors")
     chunk_count = index_transcript(
         payload.session_id,
         payload.audio_id,

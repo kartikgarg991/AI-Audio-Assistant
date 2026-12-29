@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from typing import Any
 
 import requests
@@ -10,44 +11,42 @@ from pinecone import Pinecone
 from app.config import settings
 
 
-MISTRAL_BASE_URL = "https://api.mistral.ai/v1"
-
-
-def _mistral_headers() -> dict[str, str]:
-    if not settings.mistral_api_key:
-        raise RuntimeError("MISTRAL_API_KEY is not configured.")
-    return {
-        "Authorization": f"Bearer {settings.mistral_api_key}",
-        "Content-Type": "application/json",
-    }
+GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 
 def chat_completion(messages: list[dict[str, str]]) -> str:
-    response = requests.post(
-        f"{MISTRAL_BASE_URL}/chat/completions",
-        headers=_mistral_headers(),
-        json={
-            "model": settings.mistral_chat_model,
-            "messages": messages,
-            "temperature": 0.2,
-        },
-        timeout=120,
-    )
+    if not settings.groq_api_key:
+        raise RuntimeError("GROQ_API_KEY is not configured.")
+    for attempt in range(3):
+        response = requests.post(
+            GROQ_CHAT_URL,
+            headers={"Authorization": f"Bearer {settings.groq_api_key}"},
+            json={
+                "model": settings.groq_chat_model,
+                "messages": messages,
+                "temperature": 0.2,
+            },
+            timeout=120,
+        )
+        # The free tier has a per-minute token limit; wait and retry.
+        if response.status_code != 429 or attempt == 2:
+            break
+        time.sleep(min(float(response.headers.get("retry-after", 10)), 60))
     if not response.ok:
-        raise RuntimeError(f"Mistral chat failed: {response.text[:500]}")
+        raise RuntimeError(f"Groq chat failed: {response.text[:500]}")
     return response.json()["choices"][0]["message"]["content"].strip()
 
 
-def embed_texts(texts: list[str]) -> list[list[float]]:
-    response = requests.post(
-        f"{MISTRAL_BASE_URL}/embeddings",
-        headers=_mistral_headers(),
-        json={"model": settings.mistral_embed_model, "input": texts},
-        timeout=120,
+def embed_texts(texts: list[str], input_type: str) -> list[list[float]]:
+    """Embed with Pinecone's hosted model; input_type is "passage" or "query"."""
+    if not settings.pinecone_api_key:
+        raise RuntimeError("PINECONE_API_KEY is not configured.")
+    result = Pinecone(api_key=settings.pinecone_api_key).inference.embed(
+        model=settings.pinecone_embed_model,
+        inputs=texts,
+        parameters={"input_type": input_type, "dimension": 1024},
     )
-    if not response.ok:
-        raise RuntimeError(f"Mistral embeddings failed: {response.text[:500]}")
-    return [item["embedding"] for item in response.json()["data"]]
+    return [item["values"] for item in result]
 
 
 def summarize_transcript(transcript: str) -> dict[str, str]:
@@ -145,7 +144,7 @@ def index_transcript(
     
     for i in range(0, len(chunks), batch_size):
         batch_chunks = chunks[i : i + batch_size]
-        batch_vectors = embed_texts(batch_chunks)
+        batch_vectors = embed_texts(batch_chunks, "passage")
         
         payload = [
             {
@@ -171,7 +170,7 @@ def answer_question(
     question: str,
     history: list[dict[str, str]],
 ) -> str:
-    vector = embed_texts([question])[0]
+    vector = embed_texts([question], "query")[0]
     results = pinecone_index().query(
         namespace=session_id,
         vector=vector,

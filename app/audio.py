@@ -105,10 +105,31 @@ def download_youtube_audio(
     workdir: Path,
     cookies_file: str | None = None,
 ) -> Path:
-    output_template = str(workdir / "youtube.%(ext)s")
+    # Public videos are tried without cookies first: with account cookies YouTube
+    # can return no playable formats. Cookies are only the fallback.
+    try:
+        return _download_attempt(url, workdir / "anonymous", None)
+    except Exception as exc:
+        print(f"[audio] Download without cookies failed: {exc}")
+
+    try:
+        # Resolve cookies fresh on every call (not just at startup)
+        resolved = cookies_file or _resolve_cookies(workdir)
+        if resolved:
+            return _download_attempt(url, workdir / "with-cookies", resolved)
+    except Exception as exc:
+        print(f"[audio] Download with cookies failed: {exc}")
+
+    raise RuntimeError(
+        "Could not download this YouTube video. Please upload the audio file instead."
+    )
+
+
+def _download_attempt(url: str, target_dir: Path, cookie_file: str | None) -> Path:
+    target_dir.mkdir(parents=True, exist_ok=True)
     options = {
         "format": "bestaudio[ext=m4a]/bestaudio/best[ext=mp4]/best",
-        "outtmpl": output_template,
+        "outtmpl": str(target_dir / "youtube.%(ext)s"),
         "quiet": True,
         "socket_timeout": 600,
         "retries": 3,
@@ -116,15 +137,13 @@ def download_youtube_audio(
         "ffmpeg_location": str(Path(ffmpeg_path()).parent),
         "js_runtimes": {"node": {}},
     }
-    # Resolve cookies fresh on every call (not just at startup)
-    resolved = cookies_file or _resolve_cookies(workdir)
-    if resolved:
-        options["cookiefile"] = resolved
+    if cookie_file:
+        options["cookiefile"] = cookie_file
     with yt_dlp.YoutubeDL(options) as downloader:
         info = downloader.extract_info(url, download=True)
         downloaded = Path(downloader.prepare_filename(info))
     if not downloaded.exists():
-        candidates = list(workdir.glob("youtube.*"))
+        candidates = list(target_dir.glob("youtube.*"))
         if not candidates:
             raise RuntimeError("YouTube audio download did not produce a file.")
         downloaded = candidates[0]

@@ -13,7 +13,6 @@ load_dotenv()
 class Settings:
     groq_api_key: str = os.getenv("GROQ_API_KEY", "")
     sarvam_api_key: str = os.getenv("SARVAM_API_KEY", "")
-    mistral_api_key: str = os.getenv("MISTRAL_API_KEY", "")
     pinecone_api_key: str = os.getenv("PINECONE_API_KEY", "")
     pinecone_index_name: str = os.getenv(
         "PINECONE_INDEX_NAME", "ai-video-assistant"
@@ -25,11 +24,9 @@ class Settings:
     cleanup_cooldown_seconds: int = int(
         os.getenv("CLEANUP_COOLDOWN_SECONDS", "3600")
     )
-    mistral_chat_model: str = os.getenv(
-        "MISTRAL_CHAT_MODEL", "mistral-small-latest"
-    )
-    mistral_embed_model: str = os.getenv(
-        "MISTRAL_EMBED_MODEL", "mistral-embed"
+    groq_chat_model: str = os.getenv("GROQ_CHAT_MODEL", "openai/gpt-oss-20b")
+    pinecone_embed_model: str = os.getenv(
+        "PINECONE_EMBED_MODEL", "llama-text-embed-v2"
     )
     groq_transcript_chunk_seconds: int = int(
         os.getenv("GROQ_TRANSCRIPT_CHUNK_SECONDS", "600")
