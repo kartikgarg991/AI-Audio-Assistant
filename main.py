@@ -161,6 +161,10 @@ async def get_current_user(token: str = Depends(oauth2_scheme)):
     return user
 
 
+# Applied to every route that reads or changes session data or uses paid quota.
+LOGIN_REQUIRED = [Depends(get_current_user)]
+
+
 @app.middleware("http")
 async def cleanup_middleware(request, call_next):
     schedule_cleanup()
@@ -266,17 +270,17 @@ def health():
     return {"status": "ok"}
 
 
-@app.post("/api/session/touch")
+@app.post("/api/session/touch", dependencies=LOGIN_REQUIRED)
 def session_touch(payload: SessionRequest):
     return {"expires_at": touch_session(payload.session_id)}
 
 
-@app.get("/api/session/{session_id}/logs")
+@app.get("/api/session/{session_id}/logs", dependencies=LOGIN_REQUIRED)
 def session_logs(session_id: str):
     return {"logs": get_logs(session_id)}
 
 
-@app.post("/api/transcribe/upload")
+@app.post("/api/transcribe/upload", dependencies=LOGIN_REQUIRED)
 def transcribe_upload(
     file: UploadFile = File(...),
     session_id: str = Form(...),
@@ -317,7 +321,7 @@ def transcribe_upload(
         raise HTTPException(502, str(exc)) from exc
 
 
-@app.post("/api/transcribe/youtube")
+@app.post("/api/transcribe/youtube", dependencies=LOGIN_REQUIRED)
 def transcribe_youtube(payload: YouTubeRequest):
     _validate_language(payload.language_mode)
     clear_logs(payload.session_id)
@@ -347,7 +351,7 @@ def transcribe_youtube(payload: YouTubeRequest):
         raise HTTPException(502, str(exc)) from exc
 
 
-@app.put("/api/transcript")
+@app.put("/api/transcript", dependencies=LOGIN_REQUIRED)
 def save_transcript(payload: TranscriptUpdate):
     existing = get_json("transcript", payload.session_id)
     if not existing or existing.get("audio_id") != payload.audio_id:
@@ -358,7 +362,7 @@ def save_transcript(payload: TranscriptUpdate):
     return {"saved": True}
 
 
-@app.post("/api/chat/create")
+@app.post("/api/chat/create", dependencies=LOGIN_REQUIRED)
 def create_chat(payload: CreateChatRequest):
     existing = get_json("transcript", payload.session_id)
     if not existing or existing.get("audio_id") != payload.audio_id:
@@ -403,7 +407,7 @@ def ask(request: Request, payload: AskRequest, current_user: dict = Depends(get_
     return {"answer": answer}
 
 
-@app.delete("/api/session/{session_id}")
+@app.delete("/api/session/{session_id}", dependencies=LOGIN_REQUIRED)
 def delete_session(session_id: str, background_tasks: BackgroundTasks):
     background_tasks.add_task(delete_namespace, session_id)
     clear_session(session_id)

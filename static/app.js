@@ -387,7 +387,7 @@ $("#chatForm").addEventListener("submit", async (event) => {
 
 $("#newSessionButton").addEventListener("click", async () => {
   try {
-    await fetch(`/api/session/${state.sessionId}`, { method: "DELETE" });
+    await api(`/api/session/${state.sessionId}`, { method: "DELETE" });
   } finally {
     location.reload();
   }
@@ -398,3 +398,18 @@ api("/api/session/touch", {
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ session_id: state.sessionId }),
 }).catch(() => { });
+
+async function pingBackend() {
+  try {
+    const response = await fetch("/health", { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok || data.status !== "ok") {
+      console.warn("Backend health check failed.", data);
+    }
+  } catch (error) {
+    console.warn("Backend health check failed.", error);
+  }
+}
+
+pingBackend();
+setInterval(pingBackend, 5 * 60 * 1000);
